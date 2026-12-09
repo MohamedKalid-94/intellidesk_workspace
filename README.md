@@ -1,7 +1,3 @@
 # IntelliDesk Workspace
-A private, AI-augmented workspace. Frontend + backend monorepo.
-=======
-   # IntelliDesk Workspace
 
-   A private, AI-augmented workspace. Frontend + backend monorepo.
->>>>>>>
+A private, AI-augmented workspace. Frontend (Next.js) and backend (FastAPI) in one repo.
