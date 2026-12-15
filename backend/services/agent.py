@@ -1,6 +1,6 @@
 from google.genai import types
 
-from services.llm import DEFAULT_MODEL, _client
+from services.llm import DEFAULT_MODEL, generate_content_with_retry
 from services.mcp_client import call_tool, list_tools
 
 MAX_ROUNDS = 3
@@ -79,7 +79,11 @@ async def run_agent(
     contents = [types.Content(role="user", parts=[types.Part.from_text(text=prompt)])]
 
     for _ in range(max_rounds):
-        response = _client.models.generate_content(model=DEFAULT_MODEL, contents=contents, config=config)
+        response = generate_content_with_retry(
+            model=DEFAULT_MODEL,
+            contents=contents,
+            config=config,
+            )
         candidate = _first_candidate(response)
         parts = (candidate.content.parts or []) if candidate is not None and candidate.content is not None else []
         calls = [p.function_call for p in parts if p.function_call]
