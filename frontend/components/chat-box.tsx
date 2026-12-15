@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { createClient } from "@/utils/supabase/client";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -15,19 +14,19 @@ export default function ChatBox() {
     setLoading(true);
     setReply("");
     try {
-      const { data: { session } } = await createClient().auth.getSession();
-      if (!session) {
-        setReply("Please sign in first.");
-        return;
-      }
       const res = await fetch(`${API_BASE_URL}/api/chat`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message }),
       });
       const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        setReply(typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.");
+        setReply(
+          typeof data.detail === "string"
+            ? data.detail
+            : "Something went wrong. Please check your message and try again."
+        );
         return;
       }
       setReply(data.reply);
@@ -40,9 +39,13 @@ export default function ChatBox() {
 
   return (
     <div style={{ marginTop: 24 }}>
-      <input value={message} onChange={(e) => setMessage(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && sendMessage()} placeholder="Ask IntelliDesk something..."
-        style={{ padding: 8, width: 300 }} />
+      <input
+        value={message}
+        onChange={(e) => setMessage(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && sendMessage()}
+        placeholder="Ask IntelliDesk something..."
+        style={{ padding: 8, width: 300 }}
+      />
       <button onClick={sendMessage} disabled={loading} style={{ marginLeft: 8, padding: 8 }}>
         {loading ? "Thinking..." : "Send"}
       </button>
