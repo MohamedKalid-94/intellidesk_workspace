@@ -4,6 +4,11 @@ import os
 from dotenv import load_dotenv
 from fastmcp import FastMCP
 
+import json
+from pydantic import ValidationError
+import db
+from tool_models import CreateTaskInput, GetProjectTasksInput
+
 load_dotenv()
 
 mcp = FastMCP("IntelliDesk Tools")
@@ -58,3 +63,49 @@ def web_search(query: str) -> str:
     results = _tavily().search(query, max_results=3)
     lines = [f"{r['title']}: {r['content'][:500]}" for r in results["results"]]
     return "\n\n".join(lines) or "No results found."
+
+# ---- Story 2.3: task tools -------------------------------------------------
+# project_id and access_token are filled in by the host (services/agent.py).
+# The model never sees them, so it cannot choose a project or act as another user.
+
+def _ok(**data) -> str:
+    return json.dumps({"ok": True, **data})
+
+
+def _fail(message: str) -> str:
+    return json.dumps({"ok": False, "error": message})
+
+
+@mcp.tool()
+async def create_task(title: str, project_id: str, access_token: str) -> str:
+    """Create a new to-do task in the user's current project.
+    Use this when the user asks to add, create or remember a task."""
+    try:
+        args = CreateTaskInput(project_id=project_id, title=title)
+    except ValidationError as exc:
+        bad_fields = {str(err["loc"][0]) for err in exc.errors()}
+        if "title" in bad_fields:
+            return _fail("The task title must be 1 to 200 characters.")
+        return _fail("There is no valid project selected.")
+
+    try:
+        task = await db.insert_task(access_token, str(args.project_id), args.title)
+    except db.DatabaseError as exc:
+        return _fail(str(exc))
+    return _ok(task=task)
+
+
+@mcp.tool()
+async def get_project_tasks(project_id: str, access_token: str) -> str:
+    """List the tasks in the user's current project.
+    Use this when the user asks what tasks they have or what is on their list."""
+    try:
+        args = GetProjectTasksInput(project_id=project_id)
+    except ValidationError:
+        return _fail("There is no valid project selected.")
+
+    try:
+        tasks = await db.list_tasks(access_token, str(args.project_id))
+    except db.DatabaseError as exc:
+        return _fail(str(exc))
+    return _ok(tasks=tasks)
