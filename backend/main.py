@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from routers.chat import router as chat_router  # NEW: the chat router
+from routers import chat
 
 load_dotenv()
 
@@ -19,7 +19,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(chat_router)  # NEW: registers POST /api/chat
+app.include_router(chat.router)
 
 
 @app.get("/health")
