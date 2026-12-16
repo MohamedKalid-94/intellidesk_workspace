@@ -40,5 +40,6 @@ async def worker_node(state, config):
         access_token=identity.get("access_token"),
         project_id=identity.get("project_id"),
         system_instruction=f"{ROUTING_POLICY}\n\n{WORKER_RULES}",
+        max_rounds=10,
     )
     return {"draft": draft}

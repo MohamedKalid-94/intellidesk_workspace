@@ -15,8 +15,7 @@ from tests import routing_eval  # noqa: E402
 async def main() -> int:
     results = await routing_eval.evaluate(routing_eval.load_cases())
     print(routing_eval.report(results))
-    summary = routing_eval.summarise(results)
-    return 0 if summary["accuracy"] >= 0.9 and summary["cite_rate"] >= 0.8 else 1
+    return 0 if routing_eval.passed(routing_eval.summarise(results)) else 1
 
 
 if __name__ == "__main__":

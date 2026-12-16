@@ -9,7 +9,7 @@ def log_transition(node: str, state: dict) -> None:
     It never logs the goal text, the results or anything about the user.
     """
     plan = state.get("plan") or []
-    step = f"{state.get('current_step', 0) + 1}/{len(plan)}" if plan else "-"
+    step = f"{min(state.get('current_step', 0) + 1, len(plan))}/{len(plan)}" if plan else "-"
     logger.info(
         "node=%s step=%s verdict=%s attempts=%s",
         node,

@@ -62,7 +62,7 @@ def web_search(query: str) -> str:
     """Search the web for current information or facts about the outside world.
     Do NOT use this for questions about the user's own uploaded documents."""
     results = _tavily().search(query, max_results=3)
-    lines = [f"{r['title']}: {r['content'][:500]}" for r in results["results"]]
+    lines = [f"{r['title']} ({r['url']}): {r['content'][:500]}" for r in results["results"]]
     return "\n\n".join(lines) or "No results found."
 
 # ---- Story 2.3: task tools -------------------------------------------------
@@ -163,3 +163,6 @@ async def search_workspace_documents(query: str, project_id: str, access_token: 
     if not passages:
         return _ok(passages=[], note="No relevant passages were found in the user's documents.")
     return _ok(passages=passages)
+
+if __name__ == "__main__":
+    mcp.run()
