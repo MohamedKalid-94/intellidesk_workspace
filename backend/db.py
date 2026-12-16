@@ -53,11 +53,14 @@ async def _send(
                 "The database could not be reached."
             ) from exc
 
-    if response.status_code >= 400:
+    if response.status_code in (401, 403):
         raise DatabaseError(
-            f"Supabase HTTP {response.status_code}: "
-            f"{response.text[:500]}"
-        )
+            "Permission denied: your session may have expired, "
+            "or you may not have access to this project."
+            )
+        
+    if response.status_code >= 400:
+        raise DatabaseError("The database rejected the request.")
 
     # Important: return the successful response.
     return response

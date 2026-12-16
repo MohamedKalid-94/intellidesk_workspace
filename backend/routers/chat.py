@@ -1,15 +1,24 @@
+
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, StringConstraints
 
+from auth import get_current_user
 from services.llm import complete
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-Message = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+Message = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True,
+        min_length=1,
+        max_length=4000,
+    ),
+]
 
 
 class ChatRequest(BaseModel):
@@ -21,9 +30,13 @@ class ChatResponse(BaseModel):
 
 
 @router.post("/api/chat", response_model=ChatResponse)
-def chat(request: ChatRequest) -> ChatResponse:
+def chat(
+    request: ChatRequest,
+    current_user: dict = Depends(get_current_user),
+) -> ChatResponse:
     try:
         reply = complete(request.message)
+
     except RuntimeError:
         logger.exception("LLM request failed")
         raise HTTPException(
@@ -36,4 +49,5 @@ def chat(request: ChatRequest) -> ChatResponse:
             status_code=502,
             detail="The AI returned an empty response. Please rephrase and try again.",
         )
+
     return ChatResponse(reply=reply)
