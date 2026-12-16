@@ -124,3 +124,11 @@ async def replace_document(access_token: str, project_id: str, file_name: str, r
     )
     for start in range(0, len(rows), INSERT_BATCH):
         await _send("POST", "documents", access_token, json=rows[start : start + INSERT_BATCH])
+
+async def match_documents(access_token: str, embedding: list[float], project_id: str, top_k: int) -> list[dict]:
+    """The closest chunks to a question, found by the match_documents database function."""
+    response = await _send(
+        "POST", "rpc/match_documents", access_token,
+        json={"query_embedding": embedding, "match_count": top_k, "filter_project": project_id},
+    )
+    return response.json()

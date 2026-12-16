@@ -51,3 +51,27 @@ def test_a_refused_insert_stops_the_remaining_batches(monkeypatch):
     with pytest.raises(db.DatabaseError):
         asyncio.run(db.replace_document("t", PROJECT, "a.pdf", [{"i": i} for i in range(120)]))
     assert calls == ["DELETE", "POST"]
+
+def test_match_documents_calls_the_database_function(monkeypatch):
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.method == "POST" and request.url.path == "/rest/v1/rpc/match_documents"
+        assert request.headers["apikey"] == "anon-key"
+        assert request.headers["authorization"] == "Bearer user-token"
+        assert json.loads(request.content) == {
+            "query_embedding": [0.1, 0.2],
+            "match_count": 5,
+            "filter_project": PROJECT,
+        }
+        return httpx.Response(200, json=[{"file_name": "a.pdf", "similarity": 0.9}])
+
+    serve(monkeypatch, handler)
+    rows = asyncio.run(db.match_documents("user-token", [0.1, 0.2], PROJECT, 5))
+    assert rows == [{"file_name": "a.pdf", "similarity": 0.9}]
+
+
+@pytest.mark.parametrize("status", [401, 403])
+def test_permission_problems_are_friendly_and_never_show_the_token(monkeypatch, status):
+    serve(monkeypatch, lambda request: httpx.Response(status, json={"code": "42501"}))
+    with pytest.raises(db.DatabaseError, match="Permission denied") as excinfo:
+        asyncio.run(db.match_documents("secret-token", [0.1], PROJECT, 3))
+    assert "secret-token" not in str(excinfo.value)

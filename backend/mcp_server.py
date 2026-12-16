@@ -7,7 +7,8 @@ from fastmcp import FastMCP
 import json
 from pydantic import ValidationError
 import db
-from tool_models import CreateTaskInput, GetProjectTasksInput
+from services.embeddings import EmbeddingError, embed
+from tool_models import CreateTaskInput, GetProjectTasksInput, SearchDocumentsInput
 
 load_dotenv()
 
@@ -109,3 +110,56 @@ async def get_project_tasks(project_id: str, access_token: str) -> str:
     except db.DatabaseError as exc:
         return _fail(str(exc))
     return _ok(tasks=tasks)
+
+# ---- Story 3.2: document search ---------------------------------------------
+MIN_SIMILARITY = 0.55  # below this a passage is probably not about the question
+MAX_TOP_K = 10
+MAX_PASSAGE_CHARS = 1200
+
+
+@mcp.tool()
+async def search_workspace_documents(query: str, project_id: str, access_token: str, top_k: int = 5) -> str:
+    """Search the user's OWN uploaded documents (the PDFs in their current project) for passages
+    that answer a question.
+
+    Use this when the question is about the user's own material: 'my document', 'the uploaded PDF',
+    'our spec', 'my notes', 'the report', or anything only their files would contain.
+
+    Do NOT use this for general knowledge, news, prices, weather or anything about the outside world
+    (use web_search), for arithmetic (use calculator), or for the user's tasks (use get_project_tasks).
+
+    Returns passages, each with its file_name. Cite the file name when you use a passage.
+    If no passages come back, the documents do not cover the question."""
+    try:
+        args = SearchDocumentsInput(
+            project_id=project_id,
+            query=query,
+            top_k=max(1, min(top_k, MAX_TOP_K)),
+        )
+    except ValidationError as exc:
+        bad_fields = {str(err["loc"][0]) for err in exc.errors()}
+        if "query" in bad_fields:
+            return _fail("The search question must be 1 to 500 characters.")
+        return _fail("There is no valid project selected.")
+
+    try:
+        [vector] = await embed([args.query], task_type="RETRIEVAL_QUERY")
+        rows = await db.match_documents(access_token, vector, str(args.project_id), args.top_k)
+    except EmbeddingError:
+        return _fail("Searching the documents is temporarily unavailable.")
+    except db.DatabaseError as exc:
+        return _fail(str(exc))
+
+    passages = [
+        {
+            "file_name": row["file_name"],
+            "chunk_index": row["chunk_index"],
+            "similarity": round(row["similarity"], 3),
+            "content": row["content"][:MAX_PASSAGE_CHARS],
+        }
+        for row in rows
+        if row["similarity"] >= MIN_SIMILARITY
+    ]
+    if not passages:
+        return _ok(passages=[], note="No relevant passages were found in the user's documents.")
+    return _ok(passages=passages)

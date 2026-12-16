@@ -9,6 +9,3 @@ grant select, insert, update, delete on public.tasks    to authenticated;
 
 select tablename, rowsecurity from pg_tables
 where schemaname = 'public' and tablename in ('projects', 'tasks');
-
-select tablename, rowsecurity from pg_tables
-where schemaname = 'public' and tablename in ('projects', 'tasks');
