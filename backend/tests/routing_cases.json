@@ -1,0 +1,19 @@
+[
+  {"prompt": "What does my API spec say about rate limits?", "expected": "search_workspace_documents", "cites": true},
+  {"prompt": "Summarise the PDF I uploaded.", "expected": "search_workspace_documents", "cites": true},
+  {"prompt": "According to our design document, who owns the billing module?", "expected": "search_workspace_documents", "cites": true},
+  {"prompt": "What did the report conclude about customer churn?", "expected": "search_workspace_documents", "cites": true},
+  {"prompt": "Find the part of my notes that covers deployment.", "expected": "search_workspace_documents", "cites": true},
+  {"prompt": "Compare the latency target in our spec with typical industry targets.", "expected": "search_workspace_documents", "then": "web_search", "cites": true},
+  {"prompt": "What are the current free-tier limits for the Gemini API?", "expected": "web_search"},
+  {"prompt": "Who won the most recent FIFA World Cup?", "expected": "web_search"},
+  {"prompt": "What is the weather in Chennai today?", "expected": "web_search"},
+  {"prompt": "What is the latest stable version of Python?", "expected": "web_search"},
+  {"prompt": "What is the current price of Bitcoin?", "expected": "web_search"},
+  {"prompt": "What is 1234 times 56?", "expected": "calculator"},
+  {"prompt": "What is 15% of 840?", "expected": "calculator"},
+  {"prompt": "How many tasks are in this project?", "expected": "get_project_tasks"},
+  {"prompt": "Add a task called Book the demo room.", "expected": "create_task"},
+  {"prompt": "Hello, how are you today?", "expected": "none"},
+  {"prompt": "Thanks, that was really helpful!", "expected": "none"}
+]
