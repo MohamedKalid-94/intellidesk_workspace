@@ -1,142 +1,56 @@
-
 "use client";
 
 import { useState } from "react";
-import { createClient } from "@/utils/supabase/client";
+import { useAgentChat } from "@/utils/use-agent-chat";
 
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+export default function ChatBox({ projectId }: { projectId?: string }) {
+  const { messages, busy, send, stop } = useAgentChat(projectId);
+  const [input, setInput] = useState("");
 
-const REQUEST_TIMEOUT = 60000;
-
-export default function ChatBox() {
-  const [message, setMessage] = useState("");
-  const [reply, setReply] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  async function sendMessage() {
-    if (!message.trim() || loading) return;
-
-    setLoading(true);
-    setReply("");
-
-    const controller = new AbortController();
-
-    const timeoutId = setTimeout(() => {
-      controller.abort();
-    }, REQUEST_TIMEOUT);
-
-    try {
-      // 1. Get Supabase session
-      const supabase = createClient();
-
-      const {
-        data: sessionData,
-        error: sessionError,
-      } = await supabase.auth.getSession();
-
-      if (sessionError) {
-        throw new Error("Could not retrieve your login session.");
-      }
-
-      const session = sessionData.session;
-
-      if (!session) {
-        setReply("Your session has expired. Please sign in again.");
-        return;
-      }
-
-      // 2. Send request to FastAPI backend
-      const res = await fetch(`${API_BASE_URL}/api/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({
-          message: message.trim(),
-        }),
-        signal: controller.signal,
-      });
-
-      // 3. Read backend response
-      const data = await res.json().catch(() => ({}));
-
-      // 4. Handle HTTP errors
-      if (!res.ok) {
-        setReply(
-          typeof data.detail === "string"
-            ? data.detail
-            : `Backend error: HTTP ${res.status}`
-        );
-        return;
-      }
-
-      // 5. Display AI response
-      if (typeof data.reply === "string") {
-        setReply(data.reply);
-      } else {
-        setReply("The backend returned an unexpected response.");
-      }
-
-    } catch (error) {
-      if (error instanceof Error && error.name === "AbortError") {
-        setReply(
-          "The request timed out after 60 seconds. Please check the backend logs."
-        );
-      } else {
-        setReply(
-          error instanceof Error
-            ? error.message
-            : "Could not reach the backend. Please check whether it is running."
-        );
-      }
-    } finally {
-      clearTimeout(timeoutId);
-      setLoading(false);
-    }
+  function submit() {
+    if (!input.trim() || busy) return;
+    void send(input);
+    setInput("");
   }
 
   return (
     <div style={{ marginTop: 24 }}>
-      <input
-        value={message}
-        onChange={(e) => setMessage(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
-            sendMessage();
-          }
-        }}
-        placeholder="Ask IntelliDesk something..."
-        disabled={loading}
-        style={{
-          padding: 8,
-          width: 300,
-        }}
-      />
+      <div style={{ display: "grid", gap: 12 }} aria-busy={busy}>
+        {messages.map((message) => (
+          <div key={message.id} style={{ textAlign: message.role === "user" ? "right" : "left" }}>
+            <div style={{ fontSize: 12, opacity: 0.6 }}>{message.role === "user" ? "You" : "IntelliDesk"}</div>
+            {message.text && <p style={{ whiteSpace: "pre-wrap", margin: "2px 0" }}>{message.text}</p>}
+            {message.stopped && <p style={{ opacity: 0.6, margin: "2px 0" }}>(stopped)</p>}
+            {message.error && (
+              <p role="alert" style={{ color: "crimson", margin: "2px 0" }}>
+                {message.error}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
 
-      <button
-        onClick={sendMessage}
-        disabled={loading || !message.trim()}
-        style={{
-          marginLeft: 8,
-          padding: 8,
-          cursor: loading ? "not-allowed" : "pointer",
-        }}
-      >
-        {loading ? "Thinking..." : "Send"}
-      </button>
-
-      {reply && (
-        <p
-          style={{
-            marginTop: 12,
-            whiteSpace: "pre-wrap",
+      <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+        <input
+          value={input}
+          onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.nativeEvent.isComposing) submit(); // Enter while typing in an IME is not "send"
           }}
-        >
-          {reply}
-        </p>
-      )}
+          placeholder="Ask IntelliDesk something..."
+          aria-label="Your message"
+          style={{ padding: 8, flex: 1 }}
+        />
+        {busy ? (
+          <button onClick={stop} style={{ padding: 8 }}>
+            Stop
+          </button>
+        ) : (
+          <button onClick={submit} disabled={!input.trim()} style={{ padding: 8 }}>
+            Send
+          </button>
+        )}
+      </div>
     </div>
   );
 }

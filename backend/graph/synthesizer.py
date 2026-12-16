@@ -1,5 +1,5 @@
-from graph.events import log_transition
-from services.llm import acomplete
+from graph.events import emit_text, log_transition
+from services.llm import astream
 
 SYNTH_SYSTEM = """You write the final answer for the user from the results of a multi-step job.
 - Use only the information in the results. Do not invent anything.
@@ -20,6 +20,14 @@ def build_synthesis_prompt(state) -> str:
 
 async def synthesizer_node(state):
     log_transition("synthesizer", state)
-    answer = await acomplete(build_synthesis_prompt(state), system_instruction=SYNTH_SYSTEM, temperature=0.2)
-    answer = answer.strip() or "\n\n".join(state.get("step_results") or [])  # never return an empty answer
+
+    pieces: list[str] = []
+    async for piece in astream(build_synthesis_prompt(state), system_instruction=SYNTH_SYSTEM, temperature=0.2):
+        pieces.append(piece)
+        emit_text(piece)  # each piece reaches the screen as the model writes it
+
+    answer = "".join(pieces).strip()
+    if not answer:
+        answer = "\n\n".join(state.get("step_results") or [])  # never return an empty answer
+        emit_text(answer)
     return {"answer": answer, "messages": state.get("messages", []) + [{"role": "assistant", "content": answer}]}

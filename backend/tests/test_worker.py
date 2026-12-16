@@ -54,7 +54,7 @@ async def test_the_worker_runs_the_step_through_the_tool_agent_as_the_user(monke
     assert seen["access_token"] == "SECRET-TOKEN" and seen["project_id"] == "P1"
     assert "SECRET-TOKEN" not in seen["prompt"] and "SECRET-TOKEN" not in seen["system_instruction"]
     assert ROUTING_POLICY in seen["system_instruction"] and WORKER_RULES in seen["system_instruction"]
-
+    assert "stream_text" not in seen
 
 async def test_the_worker_copes_with_no_identity(monkeypatch):
     seen = {}

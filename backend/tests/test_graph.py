@@ -54,9 +54,10 @@ def install(monkeypatch, run):
         run.auditor_prompts.append(prompt)
         return run.next_verdict()
 
-    async def write(prompt, **kwargs):
+    async def write(prompt, **kwargs):  # the Synthesizer now streams, so this is an async generator
         run.synth_prompts.append(prompt)
-        return "FINAL ANSWER"
+        yield "FINAL "
+        yield "ANSWER"
 
     async def direct(prompt, **kwargs):
         run.direct_calls.append((prompt, kwargs))
@@ -65,8 +66,8 @@ def install(monkeypatch, run):
     monkeypatch.setattr(planner_module, "acomplete_structured", plan)
     monkeypatch.setattr(worker_module, "run_agent", work)
     monkeypatch.setattr(auditor_module, "acomplete_structured", judge)
-    monkeypatch.setattr(synth_module, "acomplete", write)
     monkeypatch.setattr(direct_module, "run_agent", direct)
+    monkeypatch.setattr(synth_module, "astream", write)
 
 
 def nodes(caplog):
@@ -139,7 +140,7 @@ async def test_a_simple_goal_goes_straight_to_the_tool_agent(monkeypatch, caplog
     assert nodes(caplog) == ["direct"]
     assert run.planner_prompts == [] and run.worker_prompts == [] and run.auditor_prompts == []
     prompt, kwargs = run.direct_calls[0]
-    assert prompt == SIMPLE_GOAL and kwargs == {"access_token": "TOKEN", "project_id": PROJECT}
+    assert prompt == SIMPLE_GOAL and kwargs == {"access_token": "TOKEN", "project_id": PROJECT, "stream_text": True}
 
 
 # ---- identity ----

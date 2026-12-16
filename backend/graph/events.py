@@ -1,4 +1,5 @@
 import logging
+from services.events import emit_status, emit_text  # noqa: F401  (re-exported: nodes import them from here)
 
 logger = logging.getLogger("intellidesk.graph")
 

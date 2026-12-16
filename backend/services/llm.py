@@ -112,7 +112,35 @@ async def acomplete(
 
     raise RuntimeError(f"LLM request failed after {attempts_made} attempt(s): {last_error}") from last_error
 
+async def astream(
+    prompt: str,
+    *,
+    system_instruction: str | None = None,
+    model: str = DEFAULT_MODEL,
+    temperature: float = DEFAULT_TEMPERATURE,
+    retries: int = RETRIES,
+):
+    """Yield the answer in small pieces while the model is still writing it.
 
+    A busy provider is retried, but only before the first piece: once text has been
+    shown to the user it cannot be taken back, so a later failure is raised instead.
+    """
+    config = _config(temperature, system_instruction)
+
+    for attempt in range(retries + 1):
+        started = False
+        try:
+            stream = await _client.aio.models.generate_content_stream(model=model, contents=prompt, config=config)
+            async for chunk in stream:
+                if chunk.text:
+                    started = True
+                    yield chunk.text
+            return
+        except Exception as exc:
+            if started or not _is_transient(exc) or attempt >= retries:
+                raise RuntimeError(f"LLM stream failed: {exc}") from exc
+            await asyncio.sleep(2**attempt)
+            
 def _json_text(raw: str) -> str:
     """Tolerate a reply wrapped in a code fence or with a sentence around the JSON."""
     start, end = raw.find("{"), raw.rfind("}")

@@ -1,0 +1,30 @@
+data: {"type": "start", "messageId": "message-id-1"}
+
+data: {"type": "data-status", "data": {"action": "node", "label": "Planning…"}, "transient": true}
+
+data: {"type": "data-status", "data": {"action": "plan", "label": "Plan ready: 2 steps", "steps": ["Find the notes", "Summarise them"]}, "transient": true}
+
+data: {"type": "data-status", "data": {"action": "node", "label": "Working on step 1 of 2", "step": 1, "total": 2}, "transient": true}
+
+data: {"type": "data-status", "data": {"action": "tool_call", "label": "Reading your documents…", "name": "search_workspace_documents"}, "transient": true}
+
+data: {"type": "data-status", "data": {"action": "retry", "label": "Fixing an issue…"}, "transient": true}
+
+data: {"type": "data-status", "data": {"action": "node", "label": "Writing the answer…"}, "transient": true}
+
+data: {"type": "text-start", "id": "text-id-1"}
+
+data: {"type": "text-delta", "id": "text-id-1", "delta": "The notes "}
+
+data: {"type": "text-delta", "id": "text-id-1", "delta": "say "}
+
+data: {"type": "text-delta", "id": "text-id-1", "delta": "வணக்கம் ✓"}
+
+data: {"type": "data-status", "data": {"action": "done"}, "transient": true}
+
+data: {"type": "text-end", "id": "text-id-1"}
+
+data: {"type": "finish"}
+
+data: [DONE]
+

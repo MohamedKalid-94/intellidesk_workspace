@@ -12,14 +12,15 @@ def state(**extra):
     return base | extra
 
 
-def says(monkeypatch, text):
+def says(monkeypatch, *pieces):
     seen = {}
 
     async def fake(prompt, **kwargs):
         seen.update(prompt=prompt, **kwargs)
-        return text
+        for piece in pieces:
+            yield piece
 
-    monkeypatch.setattr(synth_module, "acomplete", fake)
+    monkeypatch.setattr(synth_module, "astream", fake)
     return seen
 
 
@@ -32,12 +33,11 @@ def test_the_prompt_lays_out_every_step_with_its_result_and_marks_the_ones_never
 
 def test_a_step_that_was_given_up_on_is_shown_with_its_note():
     note = "(Not completed after 3 attempts. Step: Summarise them. Reviewer's last comment: too vague)"
-    prompt = build_synthesis_prompt(state(step_results=["Found notes.pdf", note]))
-    assert note in prompt
+    assert note in build_synthesis_prompt(state(step_results=["Found notes.pdf", note]))
 
 
 async def test_the_answer_is_written_by_a_model_told_to_be_honest(monkeypatch):
-    seen = says(monkeypatch, "  Here is your summary [notes.pdf].  ")
+    seen = says(monkeypatch, "  Here is your ", "summary [notes.pdf].  ")
     result = await synthesizer_node(state())
     assert result["answer"] == "Here is your summary [notes.pdf]."
     assert result["messages"][-1] == {"role": "assistant", "content": "Here is your summary [notes.pdf]."}

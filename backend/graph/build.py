@@ -82,12 +82,20 @@ def initial_state(goal: str) -> dict:
     }
 
 
+def run_config(access_token: str | None, project_id: str | None) -> dict:
+    """The settings for one run. The user's identity travels here, never in the state or a prompt."""
+    return {
+        "recursion_limit": RECURSION_LIMIT,
+        "configurable": {"access_token": access_token, "project_id": project_id},
+    }
+
+
 async def run_graph(goal: str, *, access_token: str | None = None, project_id: str | None = None) -> dict:
     """Run the whole job and return the final state. The answer is in result["answer"]."""
-    return await graph.ainvoke(
-        initial_state(goal),
-        config={
-            "recursion_limit": RECURSION_LIMIT,
-            "configurable": {"access_token": access_token, "project_id": project_id},
-        },
-    )
+    return await graph.ainvoke(initial_state(goal), config=run_config(access_token, project_id))
+
+
+async def stream_graph(goal: str, *, access_token: str | None = None, project_id: str | None = None):
+    """Run the whole job, yielding the status and text events the nodes send while they work."""
+    async for event in graph.astream(initial_state(goal), config=run_config(access_token, project_id), stream_mode="custom"):
+        yield event

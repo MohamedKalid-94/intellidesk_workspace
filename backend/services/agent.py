@@ -1,14 +1,17 @@
+import asyncio
 import logging
 
 from google.genai import types
 
-from services.llm import DEFAULT_MODEL, _client
+from services.events import emit_status, emit_text, tool_label
+from services.llm import DEFAULT_MODEL, RETRIES, _client, _is_transient
 from services.mcp_client import call_tool, list_tools
 
 logger = logging.getLogger(__name__)
 
 MAX_ROUNDS = 3
 NO_ANSWER = "The AI did not return an answer. Please try rephrasing."
+LIMIT_REACHED = "I could not finish this within the allowed number of tool calls."
 
 ROUTING_POLICY = """You are IntelliDesk, an assistant for one user's project workspace.
 
@@ -82,6 +85,55 @@ def _first_candidate(response):
     return candidates[0] if candidates else None
 
 
+def _parts_of(response) -> list:
+    candidate = _first_candidate(response)
+    if candidate is None or candidate.content is None:
+        return []
+    return list(candidate.content.parts or [])
+
+
+def _is_thought(part) -> bool:
+    return bool(getattr(part, "thought", False))  # a model's private reasoning is never shown to anyone
+
+
+async def _generate(contents, config) -> tuple[list, str]:
+    """One model call that waits for the whole reply. Retried when the provider is busy."""
+    for attempt in range(RETRIES + 1):
+        try:
+            response = await _client.aio.models.generate_content(model=DEFAULT_MODEL, contents=contents, config=config)
+            return _parts_of(response), response.text or ""
+        except Exception as exc:
+            if not _is_transient(exc) or attempt >= RETRIES:
+                raise RuntimeError(f"LLM request failed: {exc}") from exc
+            await asyncio.sleep(2**attempt)
+    raise AssertionError("unreachable")
+
+
+async def _stream(contents, config, on_text) -> tuple[list, str]:
+    """One model call that hands each piece of text to `on_text` as it arrives.
+
+    Retried when the provider is busy, but only before any output: once something has arrived
+    (text or a tool request) it cannot be taken back, so a later failure is raised.
+    """
+    for attempt in range(RETRIES + 1):
+        parts: list = []
+        pieces: list[str] = []
+        try:
+            stream = await _client.aio.models.generate_content_stream(model=DEFAULT_MODEL, contents=contents, config=config)
+            async for chunk in stream:
+                for part in _parts_of(chunk):
+                    parts.append(part)  # the original parts are kept, so the model's own markers go back to it unchanged
+                    if part.text and not part.function_call and not _is_thought(part):
+                        pieces.append(part.text)
+                        on_text(part.text)
+            return parts, "".join(pieces)
+        except Exception as exc:
+            if parts or not _is_transient(exc) or attempt >= RETRIES:
+                raise RuntimeError(f"LLM request failed: {exc}") from exc
+            await asyncio.sleep(2**attempt)
+    raise AssertionError("unreachable")
+
+
 async def run_agent(
     prompt: str,
     *,
@@ -90,7 +142,13 @@ async def run_agent(
     max_rounds: int = MAX_ROUNDS,
     trace: list[str] | None = None,
     system_instruction: str | None = None,
+    stream_text: bool = False,
 ) -> str:
+    """Let the model answer, using tools when it asks to.
+
+    With stream_text=True every piece of the final answer is also sent to the screen as it is written
+    (used for direct chats). Tool names are announced as status labels either way.
+    """
     context = {"access_token": access_token, "project_id": project_id}
     tools = {t.name: t for t in await list_tools() if _is_available(t, context)}
     config = types.GenerateContentConfig(
@@ -99,14 +157,20 @@ async def run_agent(
     )
     contents = [types.Content(role="user", parts=[types.Part.from_text(text=prompt)])]
 
+    def finish(message: str) -> str:
+        if stream_text:
+            emit_text(message)  # a fallback message was never streamed, so show it now
+        return message
+
     for _ in range(max_rounds):
-        response = await _client.aio.models.generate_content(model=DEFAULT_MODEL, contents=contents, config=config)
-        candidate = _first_candidate(response)
-        parts = (candidate.content.parts or []) if candidate is not None and candidate.content is not None else []
+        if stream_text:
+            parts, text = await _stream(contents, config, emit_text)
+        else:
+            parts, text = await _generate(contents, config)
         calls = [p.function_call for p in parts if p.function_call]
 
         if not calls:
-            return response.text or NO_ANSWER
+            return text or finish(NO_ANSWER)
 
         response_parts = []
         for call in calls:
@@ -119,6 +183,7 @@ async def run_agent(
             elif call.name in CONFIRM_REQUIRED:
                 payload = {"error": "This action needs the user's confirmation first. Ask them to confirm."}
             else:
+                emit_status("tool_call", tool_label(call.name), name=call.name)  # a fixed label, never the arguments
                 try:
                     args = _inject(_schema(tool), dict(call.args or {}), context)
                     payload = {"result": await call_tool(call.name, args)}
@@ -128,7 +193,7 @@ async def run_agent(
                     payload = {"error": message}
             response_parts.append(types.Part.from_function_response(name=call.name, response=payload))
 
-        contents.append(candidate.content)
+        contents.append(types.Content(role="model", parts=parts))
         contents.append(types.Content(role="user", parts=response_parts))
 
-    return "I could not finish this within the allowed number of tool calls."
+    return finish(LIMIT_REACHED)

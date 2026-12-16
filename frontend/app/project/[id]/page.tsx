@@ -47,7 +47,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       )}
 
       <h2>Ask a question</h2>
-      <ChatBox />
+      <ChatBox projectId={project.id} />
     </main>
   );
 }
