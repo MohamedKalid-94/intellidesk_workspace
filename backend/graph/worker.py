@@ -1,28 +1,44 @@
-import asyncio
+from graph.events import log_transition
+from services.agent import ROUTING_POLICY, run_agent
 
-from langchain_core.runnables import RunnableConfig
+MAX_RESULT_CHARS = 1500  # each earlier result is cut to this, so later steps do not grow without limit
 
-from services.agent import run_agent
+WORKER_RULES = """You are carrying out ONE step of a larger plan. Do only this step, using tools when they help.
+Be factual. Cite your sources: passages from the user's documents as [file.pdf], web results by their URL.
+Reply with the result of this step only, not a summary of the whole plan."""
 
 
-def worker_node(state, config: RunnableConfig):
-    step = state["plan"][state["current_step"]]
-    prompt = step
+def _clip(text: str) -> str:
+    return text if len(text) <= MAX_RESULT_CHARS else text[:MAX_RESULT_CHARS] + " ...[shortened]"
 
-    audit = state.get("last_audit")
-    if state.get("retry_count", 0) > 0 and audit:
-        prompt += (
-            f"\n\nA reviewer rejected your previous attempt: {audit['critique']}\n"
-            "Fix that problem in this attempt."
-        )
 
-    # Identity travels in the run config, never in the state or in any prompt.
-    identity = config.get("configurable", {})
-    result = asyncio.run(
-        run_agent(
-            prompt,
-            access_token=identity.get("access_token"),
-            project_id=identity.get("project_id"),
-        )
+def build_worker_prompt(state) -> str:
+    plan = state["plan"]
+    index = state["current_step"]
+    earlier = state.get("step_results") or []
+
+    lines = [
+        f"Overall goal: {state['goal']}",
+        "",
+        f"Step {index + 1} of {len(plan)}: {plan[index]}",
+        "",
+        "Results of earlier steps:",
+    ]
+    lines += [f"{n}. {_clip(result)}" for n, result in enumerate(earlier, start=1)] or ["(none yet)"]
+
+    critique = state.get("critique")
+    if critique:
+        lines += ["", f"A reviewer rejected your previous attempt: {critique}", "Fix that problem in this attempt."]
+    return "\n".join(lines)
+
+
+async def worker_node(state, config):
+    log_transition("worker", state)
+    identity = config.get("configurable", {})  # identity travels in the run config, never in the state or a prompt
+    draft = await run_agent(
+        build_worker_prompt(state),
+        access_token=identity.get("access_token"),
+        project_id=identity.get("project_id"),
+        system_instruction=f"{ROUTING_POLICY}\n\n{WORKER_RULES}",
     )
-    return {"last_result": result}
+    return {"draft": draft}
