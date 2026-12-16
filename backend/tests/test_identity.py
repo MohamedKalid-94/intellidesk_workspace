@@ -23,20 +23,27 @@ def test_create_task_shows_only_the_title():
     assert set(visible["properties"]) == {"title"} and visible["required"] == ["title"]
 
 
-def test_task_tools_are_offered_only_with_a_project_and_a_token():
+def test_document_search_shows_only_the_question_and_how_many_passages():
+    visible = _visible_schema(_schema(_tools()["search_workspace_documents"]))
+    assert set(visible["properties"]) == {"query", "top_k"} and visible["required"] == ["query"]
+
+
+def test_project_tools_are_offered_only_with_a_project_and_a_token():
     tools = _tools()
-    assert not _is_available(tools["create_task"], NOTHING)
-    assert not _is_available(tools["create_task"], {"access_token": "t", "project_id": None})
-    assert not _is_available(tools["get_project_tasks"], {"access_token": None, "project_id": "p"})
-    assert _is_available(tools["create_task"], CONTEXT)
+    for name in ("create_task", "get_project_tasks", "search_workspace_documents"):
+        assert not _is_available(tools[name], NOTHING)
+        assert not _is_available(tools[name], {"access_token": "t", "project_id": None})
+        assert not _is_available(tools[name], {"access_token": None, "project_id": "p"})
+        assert _is_available(tools[name], CONTEXT)
     assert _is_available(tools["calculator"], NOTHING)  # tools without hidden arguments are always on
 
 
 def test_host_overrides_identity_chosen_by_the_model_and_drops_unknown_fields():
-    schema = _schema(_tools()["create_task"])
-    forged = {"title": "x", "project_id": "ATTACKER_PROJECT", "access_token": "FORGED", "user_id": "ALICE"}
+    schema = _schema(_tools()["search_workspace_documents"])
+    forged = {"query": "x", "top_k": 3, "project_id": "ATTACKER_PROJECT", "access_token": "FORGED", "user_id": "ALICE"}
     assert _inject(schema, forged, CONTEXT) == {
-        "title": "x",
+        "query": "x",
+        "top_k": 3,
         "project_id": "REAL_PROJECT",
         "access_token": "REAL_TOKEN",
     }

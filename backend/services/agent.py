@@ -11,6 +11,16 @@ from services.mcp_client import call_tool, list_tools
 MAX_ROUNDS = 3
 NO_ANSWER = "The AI did not return an answer. Please try rephrasing."
 
+ROUTING_POLICY = """You are IntelliDesk, an assistant for one user's project workspace.
+
+Choose tools like this:
+- Questions about the user's own material (their uploaded documents, "my notes", "the spec", "the report") -> search_workspace_documents.
+- Questions about the outside world (current events, public facts, prices, weather, anything that changes) -> web_search.
+- Arithmetic -> calculator. Never do maths in your head.
+- Questions about their tasks, or a request to add one -> get_project_tasks or create_task.
+- Greetings and general conversation need no tool.
+If a question needs both the user's documents and outside information, search the documents first, then the web."""
+
 # Arguments only the host may fill in.
 # The model never sees them and cannot set them.
 HIDDEN_ARGS = ("access_token", "project_id")
@@ -196,15 +206,9 @@ async def run_agent(
     }
 
     config = types.GenerateContentConfig(
-        tools=[
-            types.Tool(
-                function_declarations=[
-                    _declaration(tool)
-                    for tool in tools.values()
-                ]
-            )
-        ]
-    )
+        system_instruction=ROUTING_POLICY,
+        tools=[types.Tool(function_declarations=[_declaration(t) for t in tools.values()])],
+        )
 
     contents = [
         types.Content(
