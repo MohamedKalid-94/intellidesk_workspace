@@ -24,13 +24,29 @@ def blocked_reply():
 
 
 class FakeGemini:
-    """Plays back a script of replies and records what it was shown."""
+    """Plays back a script of replies and records what it was shown. Works for the async client."""
 
     def __init__(self, replies):
         self.replies = list(replies)
         self.seen = []
-        self.models = self
+        self.aio = SimpleNamespace(models=SimpleNamespace(generate_content=self._generate))
 
-    def generate_content(self, model, contents, config):
+    async def _generate(self, model, contents, config):
         self.seen.append({"contents": list(contents), "config": config})
         return self.replies.pop(0)
+
+
+class FakeLlm:
+    """Stands in for the async Gemini client when the code under test calls llm.acomplete."""
+
+    def __init__(self, replies):
+        self.replies = list(replies)  # each is the text to return, or an Exception to raise
+        self.calls = []
+        self.aio = SimpleNamespace(models=SimpleNamespace(generate_content=self._generate))
+
+    async def _generate(self, model, contents, config):
+        self.calls.append({"contents": contents, "config": config})
+        item = self.replies.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return SimpleNamespace(text=item)

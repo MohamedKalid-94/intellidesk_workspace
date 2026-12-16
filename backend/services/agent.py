@@ -1,7 +1,11 @@
+import logging
+
 from google.genai import types
 
 from services.llm import DEFAULT_MODEL, _client
 from services.mcp_client import call_tool, list_tools
+
+logger = logging.getLogger(__name__)
 
 MAX_ROUNDS = 3
 NO_ANSWER = "The AI did not return an answer. Please try rephrasing."
@@ -16,20 +20,19 @@ Choose tools like this:
 - Greetings and general conversation need no tool.
 If a question needs both the user's documents and outside information, search the documents first, then the web.
 
-When you answer using passages from the user's documents, you MUST cite the source file in square brackets right after each claim, like [spec.pdf]. Use the exact file_name from the passage. Never invent a source.
+When you use passages from the user's documents, cite the source file in square brackets right after the claim, like [spec.pdf]. Never invent a source.
 If the documents do not contain the answer, say so plainly instead of guessing.
-When you use web results, say the information comes from the web."""
+When you use web results, say the information comes from the web and give the source URL in parentheses."""
 
-# Arguments only the host may fill in.
-# The model never sees them and cannot set them.
+# Arguments only the host may fill in. The model never sees them and cannot set them.
 HIDDEN_ARGS = ("access_token", "project_id")
 
-# Tools requiring confirmation before execution.
+# Tool names that must not run until the user has confirmed (see 2.3.5). Empty for now.
 CONFIRM_REQUIRED: set[str] = set()
 
 
 def _schema(tool) -> dict:
-    """Get the tool's JSON schema."""
+    """A tool's JSON schema. Newer MCP versions renamed inputSchema to input_schema."""
     return getattr(tool, "input_schema", None) or tool.inputSchema
 
 
@@ -39,49 +42,37 @@ def _hidden_params(tool) -> list[str]:
 
 
 def _is_available(tool, context: dict) -> bool:
-    """Offer a tool only if the host can supply every hidden argument."""
+    """Offer a tool only if the host can supply every hidden argument it needs."""
     return all(context.get(name) for name in _hidden_params(tool))
 
 
 def _visible_schema(schema: dict) -> dict:
-    """Remove host-controlled arguments from the model schema."""
-    properties = {
-        key: value
-        for key, value in schema.get("properties", {}).items()
-        if key not in HIDDEN_ARGS
-    }
-    required = [name for name in schema.get("required", []) if name not in HIDDEN_ARGS]
+    """The schema the model gets to see: hidden arguments removed."""
+    properties = {k: v for k, v in schema.get("properties", {}).items() if k not in HIDDEN_ARGS}
+    required = [r for r in schema.get("required", []) if r not in HIDDEN_ARGS]
     return {**schema, "properties": properties, "required": required}
 
 
 def _inject(schema: dict, model_args: dict, context: dict) -> dict:
-    """Keep model-selected arguments and inject trusted host values."""
+    """Keep only the arguments the model is allowed to choose, then add the real hidden values."""
     allowed = set(schema.get("properties", {})) - set(HIDDEN_ARGS)
-    args = {key: value for key, value in model_args.items() if key in allowed}
-
+    args = {k: v for k, v in model_args.items() if k in allowed}
     for name in HIDDEN_ARGS:
         if name in schema.get("properties", {}):
             args[name] = context[name]
-
     return args
 
 
 def _declaration(tool) -> types.FunctionDeclaration:
-    """Create a Gemini function declaration."""
     visible = _visible_schema(_schema(tool))
-
-    kwargs = {
-        "name": tool.name,
-        "description": tool.description or "",
-    }
-    if visible["properties"]:
+    kwargs = {"name": tool.name, "description": tool.description or ""}
+    if visible["properties"]:  # a tool with no visible arguments must not declare parameters
         kwargs["parameters_json_schema"] = visible
-
     return types.FunctionDeclaration(**kwargs)
 
 
 def _scrub(text: str, context: dict) -> str:
-    """Prevent access tokens from appearing in error messages."""
+    """Make sure an error message can never carry the user's token back to the model."""
     token = context.get("access_token")
     return text.replace(token, "[redacted]") if token else text
 
@@ -91,44 +82,6 @@ def _first_candidate(response):
     return candidates[0] if candidates else None
 
 
-def _generate_with_retry(*, model: str, contents, config, retries: int = 2):
-    """Generate Gemini content with retries.
-
-    Uses the agent-level _client so existing tests can mock it.
-    """
-    import time
-
-    import httpx
-    from google.genai import errors
-
-    last_error = None
-
-    for attempt in range(retries + 1):
-        try:
-            return _client.models.generate_content(
-                model=model,
-                contents=contents,
-                config=config,
-            )
-        except Exception as exc:
-            last_error = exc
-
-            transient = (
-                isinstance(exc, errors.ServerError)
-                or (isinstance(exc, errors.ClientError) and exc.code == 429)
-                or isinstance(exc, httpx.TransportError)
-            )
-            if not transient:
-                break
-
-            if attempt < retries:
-                time.sleep(2**attempt)
-
-    raise RuntimeError(
-        f"LLM request failed after {retries + 1} attempt(s): {last_error}"
-    ) from last_error
-
-
 async def run_agent(
     prompt: str,
     *,
@@ -136,80 +89,44 @@ async def run_agent(
     project_id: str | None = None,
     max_rounds: int = MAX_ROUNDS,
     trace: list[str] | None = None,
+    system_instruction: str | None = None,
 ) -> str:
-    context = {
-        "access_token": access_token,
-        "project_id": project_id,
-    }
-
-    tools = {
-        tool.name: tool
-        for tool in await list_tools()
-        if _is_available(tool, context)
-    }
-
+    context = {"access_token": access_token, "project_id": project_id}
+    tools = {t.name: t for t in await list_tools() if _is_available(t, context)}
     config = types.GenerateContentConfig(
-        system_instruction=ROUTING_POLICY,
+        system_instruction=system_instruction or ROUTING_POLICY,
         tools=[types.Tool(function_declarations=[_declaration(t) for t in tools.values()])],
     )
-
-    contents = [
-        types.Content(
-            role="user",
-            parts=[types.Part.from_text(text=prompt)],
-        )
-    ]
+    contents = [types.Content(role="user", parts=[types.Part.from_text(text=prompt)])]
 
     for _ in range(max_rounds):
-        response = _generate_with_retry(
-            model=DEFAULT_MODEL,
-            contents=contents,
-            config=config,
-        )
-
+        response = await _client.aio.models.generate_content(model=DEFAULT_MODEL, contents=contents, config=config)
         candidate = _first_candidate(response)
-
-        parts = (
-            candidate.content.parts or []
-            if candidate is not None and candidate.content is not None
-            else []
-        )
-
-        calls = [part.function_call for part in parts if part.function_call]
+        parts = (candidate.content.parts or []) if candidate is not None and candidate.content is not None else []
+        calls = [p.function_call for p in parts if p.function_call]
 
         if not calls:
             return response.text or NO_ANSWER
 
         response_parts = []
-
         for call in calls:
             if trace is not None:
                 trace.append(call.name)  # the order the model asked for tools, used by the routing evaluation
-
             tool = tools.get(call.name)
-
             if tool is None:
+                logger.warning("The model asked for a tool that does not exist: %s", call.name)
                 payload = {"error": f"Unknown tool: {call.name}"}
-
             elif call.name in CONFIRM_REQUIRED:
-                payload = {
-                    "error": "This action needs the user's confirmation first. Ask them to confirm."
-                }
-
+                payload = {"error": "This action needs the user's confirmation first. Ask them to confirm."}
             else:
                 try:
                     args = _inject(_schema(tool), dict(call.args or {}), context)
-                    result = await call_tool(call.name, args)
-                    payload = {"result": result}
+                    payload = {"result": await call_tool(call.name, args)}
                 except Exception as exc:
-                    payload = {"error": _scrub(str(exc), context)}
-
-            response_parts.append(
-                types.Part.from_function_response(
-                    name=call.name,
-                    response=payload,
-                )
-            )
+                    message = _scrub(str(exc), context)
+                    logger.warning("Tool %s failed: %s", call.name, message)
+                    payload = {"error": message}
+            response_parts.append(types.Part.from_function_response(name=call.name, response=payload))
 
         contents.append(candidate.content)
         contents.append(types.Content(role="user", parts=response_parts))
