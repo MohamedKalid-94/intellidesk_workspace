@@ -1,18 +1,21 @@
 from io import BytesIO
-
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from pypdf import PdfReader
 
 MAX_PAGES = 100
-
+CHUNK_SIZE = 1000
+CHUNK_OVERLAP = 150
 
 class IngestionError(Exception):
     """A problem with the uploaded file that is safe to show to the user."""
 
+def chunk_text(text: str) -> list[str]:
+    splitter = RecursiveCharacterTextSplitter(chunk_size=CHUNK_SIZE, chunk_overlap=CHUNK_OVERLAP)
+    return [chunk.strip() for chunk in splitter.split_text(text) if chunk.strip()]
 
 def is_pdf(data: bytes) -> bool:
     """Check the file's first bytes, not its name or the type the browser claims."""
     return data[:5] == b"%PDF-"
-
 
 def extract_text(data: bytes) -> tuple[str, int]:
     """Return the text of a PDF and its page count."""
