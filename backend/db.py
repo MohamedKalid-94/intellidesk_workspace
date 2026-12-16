@@ -4,7 +4,7 @@ import os
 import httpx
 
 TIMEOUT = 15.0
-
+INSERT_BATCH = 50
 
 class DatabaseError(Exception):
     """A database problem that is safe to show to the user."""
@@ -112,4 +112,15 @@ async def list_tasks(
         },
     )
 
+
     return response.json()
+
+# ---- documents (Story 3.1 and 3.2) ----
+async def replace_document(access_token: str, project_id: str, file_name: str, rows: list[dict]) -> None:
+    """Remove an earlier upload of the same file in this project, then store the new chunks."""
+    await _send(
+        "DELETE", "documents", access_token,
+        params={"project_id": f"eq.{project_id}", "file_name": f"eq.{file_name}"},
+    )
+    for start in range(0, len(rows), INSERT_BATCH):
+        await _send("POST", "documents", access_token, json=rows[start : start + INSERT_BATCH])
