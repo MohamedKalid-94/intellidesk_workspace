@@ -1,6 +1,5 @@
-from graph.events import log_transition
 from services.agent import ROUTING_POLICY, run_agent
-
+from graph.events import emit_status, log_transition
 MAX_RESULT_CHARS = 1500  # each earlier result is cut to this, so later steps do not grow without limit
 
 WORKER_RULES = """You are carrying out ONE step of a larger plan. Do only this step, using tools when they help.
@@ -34,7 +33,10 @@ def build_worker_prompt(state) -> str:
 
 async def worker_node(state, config):
     log_transition("worker", state)
+    step, total = state["current_step"] + 1, len(state["plan"])
+    emit_status("node", f"Working on step {step} of {total}", step=step, total=total)
     identity = config.get("configurable", {})  # identity travels in the run config, never in the state or a prompt
+
     draft = await run_agent(
         build_worker_prompt(state),
         access_token=identity.get("access_token"),
