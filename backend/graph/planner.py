@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, field_validator
 import re
-from graph.events import log_transition
+from graph.events import emit_status, log_transition
 from services.llm import acomplete_structured
 
 MAX_STEPS = 6
@@ -55,12 +55,15 @@ class Plan(BaseModel):
 
 async def planner_node(state):
     log_transition("planner", state)
+    emit_status("node", "Planning…")
     plan = await acomplete_structured(
         f"Goal: {state['goal']}",
         Plan,
         system_instruction=PLANNER_PROMPT,
         temperature=0.0,
     )
+    count = len(plan.steps)
+    emit_status("plan", f"Plan ready: {count} step{'s' if count != 1 else ''}", steps=plan.steps)
     return {
         "plan": plan.steps,
         "current_step": 0,

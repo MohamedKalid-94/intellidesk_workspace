@@ -1,5 +1,5 @@
-from graph.events import emit_text, log_transition
 from services.llm import astream
+from graph.events import emit_status, emit_text, log_transition
 
 SYNTH_SYSTEM = """You write the final answer for the user from the results of a multi-step job.
 - Use only the information in the results. Do not invent anything.
@@ -20,6 +20,7 @@ def build_synthesis_prompt(state) -> str:
 
 async def synthesizer_node(state):
     log_transition("synthesizer", state)
+    emit_status("node", "Writing the answer…")
 
     pieces: list[str] = []
     async for piece in astream(build_synthesis_prompt(state), system_instruction=SYNTH_SYSTEM, temperature=0.2):

@@ -1,8 +1,6 @@
 from typing import Literal
-
+from graph.events import emit_status, log_transition
 from pydantic import BaseModel
-
-from graph.events import log_transition
 from services.llm import StructuredOutputError, acomplete_structured
 
 AUDITOR_PROMPT = """You are a strict reviewer. You are given ONE step of a plan and the result produced for it.
@@ -22,6 +20,7 @@ class Verdict(BaseModel):
 async def auditor_node(state):
     """Judges one draft. It has no tools: it can only read the step and the draft."""
     log_transition("auditor", state)
+    emit_status("node", "Checking the work…")
     step = state["plan"][state["current_step"]]
 
     try:
@@ -37,6 +36,7 @@ async def auditor_node(state):
 
     if verdict.verdict == "PASS":
         return {"verdict": "PASS", "critique": None}
+    emit_status("retry", "Fixing an issue…")  # the critique itself is not shown: it may quote private content
     return {
         "verdict": "FAIL",
         "critique": verdict.critique.strip() or DEFAULT_CRITIQUE,  # a FAIL must always say why

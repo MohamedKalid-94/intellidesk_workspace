@@ -1,10 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import AgentStatus from "@/components/agent-status";
 import { useAgentChat } from "@/utils/use-agent-chat";
 
 export default function ChatBox({ projectId }: { projectId?: string }) {
-  const { messages, busy, send, stop } = useAgentChat(projectId);
+  const { messages, status, busy, send, stop } = useAgentChat(projectId);
   const [input, setInput] = useState("");
 
   function submit() {
@@ -29,6 +30,8 @@ export default function ChatBox({ projectId }: { projectId?: string }) {
           </div>
         ))}
       </div>
+
+      <AgentStatus status={status} />
 
       <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
         <input

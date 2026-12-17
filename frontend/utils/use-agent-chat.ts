@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { applyEvent, emptyRun } from "@/utils/chat-state";
+import { applyEvent, emptyRun, type AgentStatus } from "@/utils/chat-state";
+import { StatusQueue } from "@/utils/status-queue";
 import { friendlyHttpError, StreamHttpError, streamEvents } from "@/utils/stream";
 import { createClient } from "@/utils/supabase/client";
 
@@ -17,6 +18,7 @@ export type ChatMessage = {
 
 export function useAgentChat(projectId?: string) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [status, setStatus] = useState<AgentStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
   const counterRef = useRef(0);
@@ -42,6 +44,7 @@ export function useAgentChat(projectId?: string) {
 
       const controller = new AbortController();
       controllerRef.current = controller;
+      const queue = new StatusQueue<AgentStatus>(setStatus); // keeps each status line readable for a moment
       let run = emptyRun();
 
       try {
@@ -61,6 +64,7 @@ export function useAgentChat(projectId?: string) {
           signal: controller.signal,
         })) {
           run = applyEvent(run, event);
+          queue.push(run.status);
           update({ text: run.text, error: run.error ?? undefined });
         }
 
@@ -72,6 +76,7 @@ export function useAgentChat(projectId?: string) {
         else if (error instanceof StreamHttpError) update({ error: friendlyHttpError(error.status, error.detail) });
         else update({ error: "Could not reach the backend. Is it running?" });
       } finally {
+        queue.clear();
         controllerRef.current = null;
         setBusy(false);
       }
@@ -79,5 +84,5 @@ export function useAgentChat(projectId?: string) {
     [busy, projectId]
   );
 
-  return { messages, busy, send, stop };
+  return { messages, status, busy, send, stop };
 }

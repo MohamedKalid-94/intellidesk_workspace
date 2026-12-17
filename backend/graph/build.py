@@ -1,8 +1,7 @@
 from langgraph.graph import END, START, StateGraph
-
+from graph.events import emit_status, log_transition
 from graph.auditor import auditor_node
 from graph.direct import direct_node
-from graph.events import log_transition
 from graph.planner import MAX_STEPS, needs_plan, planner_node
 from graph.state import AgentState
 from graph.synthesizer import synthesizer_node
@@ -29,6 +28,7 @@ def accept_node(state):
 
 def give_up_node(state):
     log_transition("give_up", state)
+    emit_status("giveup", "A step could not be completed")
     step = state["plan"][state["current_step"]]
     note = f"(Not completed after {state['attempts']} attempts. Step: {step}. Reviewer's last comment: {state['critique']})"
     return {"step_results": (state.get("step_results") or []) + [note]}
