@@ -1,78 +1,27 @@
 
-## Getting Started (Windows PowerShell)
-
-### 1. Clone the repository
-
-```powershell
-git clone https://github.com/MohamedKalid-94/intellidesk_workspace.git
-
-cd intellidesk_workspace
-```
-
-### 2. Install frontend and root dependencies
-
-```powershell
-npm install
-npm install --prefix frontend
-```
-
-### 3. Set up the Python backend
-
-```powershell
-cd backend
-
-python -m venv venv
-
-venv\Scripts\activate
-
-pip install -r requirements.txt
-
-cd ..
-```
-
-### 4. Configure environment variables
-
-Create the frontend environment file:
-
-```powershell
-Copy-Item frontend/.env.example frontend/.env.local
-```
-
-Create the backend environment file:
-
-```powershell
-Copy-Item backend/.env.example backend/.env
-```
-
-Add your actual credentials to both files.
-
-### 5. Start IntelliDesk
-
-Run this command from the project root:
-
-```powershell
-npm run dev
-```
-
-This starts both services using `concurrently`.
-
-Frontend: http://localhost:3000
-Backend: http://localhost:8000
-Backend health check: http://localhost:8000/health
-
-### Environment Variables
-
-Frontend:
-- NEXT_PUBLIC_SUPABASE_URL
-- NEXT_PUBLIC_SUPABASE_ANON_KEY
-- NEXT_PUBLIC_API_URL
-
-Backend:
-- GEMINI_API_KEY
-- LLM_MODEL
-- SUPABASE_URL
-- SUPABASE_ANON_KEY
-- TAVILY_API_KEY
-- CORS_ORIGINS
-
-Never commit actual API keys or credentials to GitHub.
+{
+  "name": "intellidesk_workspace",
+  "version": "1.0.0",
+  "description": "A private, AI-augmented workspace. Frontend (Next.js) and backend (FastAPI) in one repo.",
+  "main": "index.js",
+  "scripts": {
+    "dev": "concurrently -n frontend,backend -c blue,green \"npm run dev --prefix frontend\" \"npm run dev:backend\"",
+    "dev:backend": "cd backend && ..\\venv\\Scripts\\python -m uvicorn main:app --reload --port 8000"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MohamedKalid-94/intellidesk_workspace.git"
+  },
+  "keywords": [],
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/MohamedKalid-94/intellidesk_workspace/issues"
+  },
+  "homepage": "https://github.com/MohamedKalid-94/intellidesk_workspace#readme",
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  },
+  "dependencies": {
+    "typescript": "^7.0.2"
+  }
+}
