@@ -5,47 +5,135 @@ import { createProject, deleteProject } from "./actions";
 
 export default async function DashboardPage() {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
   const { data: projects, error } = await supabase
     .from("projects")
     .select("id, title, description, created_at")
     .order("created_at", { ascending: false });
 
   return (
-    <main style={{ padding: 32, maxWidth: 960, margin: "0 auto" }}>
-      <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
+    <main className="id-page">
+      <div className="id-page-title-row">
         <div>
-          <h1 style={{ margin: 0 }}>Your projects</h1>
-          <p style={{ margin: "4px 0 0", opacity: 0.7 }}>Signed in as {user?.email}</p>
+          <Link href="/" className="id-back-link">
+            ← IntelliDesk
+          </Link>
+          <h1>Your projects</h1>
+          <p className="id-panel-sub">
+            Manage your document workspaces and AI conversations.
+          </p>
+          <p className="id-card-meta">
+            Signed in as {user?.email ?? "Unknown user"}
+          </p>
         </div>
+
         <SignOutButton />
-      </header>
+      </div>
 
-      <form action={createProject} style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "24px 0" }}>
-        <input name="title" placeholder="Project name" required maxLength={100} style={{ padding: 8, flex: "1 1 200px" }} />
-        <input name="description" placeholder="Description (optional)" style={{ padding: 8, flex: "2 1 260px" }} />
-        <button type="submit" style={{ padding: "8px 16px" }}>Create project</button>
-      </form>
+      <section className="id-panel">
+        <h2>Create a workspace</h2>
+        <p className="id-panel-sub">
+          Create a project to organize your documents and conversations.
+        </p>
 
-      {error && <p role="alert">Could not load your projects. Please refresh the page.</p>}
-      {!error && projects?.length === 0 && <p>No projects yet. Create your first one above.</p>}
+        <form action={createProject} className="id-form-row">
+          <input
+            className="id-input"
+            name="title"
+            placeholder="Project name"
+            aria-label="Project name"
+            required
+            maxLength={100}
+          />
 
-      <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))" }}>
-        {projects?.map((project) => (
-          <li key={project.id} style={{ border: "1px solid #ccc", borderRadius: 8, padding: 16 }}>
-            <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>{project.title}</h2>
-            {project.description && <p style={{ margin: "0 0 8px" }}>{project.description}</p>}
-            <small style={{ opacity: 0.7 }}>{new Date(project.created_at).toLocaleDateString()}</small>
-            <div style={{ display: "flex", gap: 8, marginTop: 12, alignItems: "center" }}>
-              <Link href={`/project/${project.id}`}>Open</Link>
-              <form action={deleteProject}>
-                <input type="hidden" name="id" value={project.id} />
-                <button type="submit">Delete</button>
-              </form>
-            </div>
-          </li>
-        ))}
-      </ul>
+          <input
+            className="id-input"
+            name="description"
+            placeholder="Description (optional)"
+            aria-label="Project description"
+          />
+
+          <button className="id-btn id-btn-primary" type="submit">
+            + Create project
+          </button>
+        </form>
+      </section>
+
+      <section style={{ marginTop: 32 }}>
+        <div className="id-page-title-row">
+          <div>
+            <h2>Your workspaces</h2>
+            <p className="id-panel-sub">
+              {projects?.length ?? 0} project(s)
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <p className="id-status id-status-error" role="alert">
+            Could not load your projects. Please refresh the page.
+          </p>
+        )}
+
+        {!error && projects?.length === 0 && (
+          <div className="id-panel id-empty">
+            <h3>No projects yet</h3>
+            <p>Create your first project to get started with IntelliDesk.</p>
+          </div>
+        )}
+
+        <div className="id-project-grid">
+          {projects?.map((project) => (
+            <article className="id-project-card" key={project.id}>
+              <div className="id-file-icon" aria-hidden="true">
+                📁
+              </div>
+
+              <h3 style={{ marginTop: 16 }}>{project.title}</h3>
+
+              <p className="id-panel-sub">
+                {project.description || "No description added."}
+              </p>
+
+              <p className="id-card-meta">
+                Created{" "}
+                {new Date(project.created_at).toLocaleDateString()}
+              </p>
+
+              <div className="id-form-row" style={{ marginTop: 18 }}>
+                <Link
+                  href={`/project/${project.id}`}
+                  className="id-btn id-btn-primary"
+                >
+                  Open workspace →
+                </Link>
+
+                <form action={deleteProject}>
+                  <input
+                    type="hidden"
+                    name="id"
+                    value={project.id}
+                  />
+                  <button
+                    type="submit"
+                    className="id-btn id-btn-danger"
+                  >
+                    Delete
+                  </button>
+                </form>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <div style={{ marginTop: 32 }}>
+        <SignOutButton />
+      </div>
     </main>
   );
 }
